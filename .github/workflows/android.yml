@@ -1,4 +1,5 @@
 name: Android APK
+# Beta9: multi-engine recipe search, source-neutral results and ingredient parsing.
 on:
   push:
     branches: [main, artifact/voice-assistant-v1.13.0-beta1, artifact/voice-guides-v1.13.0-beta2, artifact/on-device-functiongemma-v1.13.0-beta3, artifact/conversational-voice-v1.13.0-beta4, artifact/context-ai-v1.13.0-beta5, artifact/arm64-slim-v1.13.0-beta5.1, artifact/natural-voice-v1.13.0-beta6, artifact/remove-voice-assistant-v1.13.0-beta7, release/v1.13.0-beta8-arm64-version-label, fix/ricerca-multimotore-senza-api]
