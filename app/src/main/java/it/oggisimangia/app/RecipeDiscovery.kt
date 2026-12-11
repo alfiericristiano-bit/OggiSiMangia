@@ -208,7 +208,7 @@ object RecipeDiscovery {
         val candidatesBySite = try {
             val jobs = sites.map { (site, domain) -> Callable {
                 val found = linkedMapOf<String, Candidate>()
-                queries.forEachIndexed { queryIndex, query ->
+                for ((queryIndex, query) in queries.withIndex()) {
                     val offsets = if (queryIndex == 0) listOf(0, 10, 20) else listOf(0, 10)
                     for (offset in offsets) {
                         if (found.size >= 10) break
@@ -225,7 +225,7 @@ object RecipeDiscovery {
                             } catch (_: Exception) { }
                         }
                     }
-                    if (found.size >= 10) return@forEachIndexed
+                    if (found.size >= 10) break
                 }
                 found.values.take(10)
             } }

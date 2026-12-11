@@ -1640,7 +1640,6 @@ class MainActivity : Activity() {
         }
         label("Puoi eliminare singolarmente qualsiasi sito: non verrà più consultato. " +
             "La modifica rimane anche dopo il riavvio e gli aggiornamenti.", 13f)
-        val names = entries.map { it.key }.toTypedArray()
         entries.forEachIndexed { position, entry ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL

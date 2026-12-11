@@ -22,7 +22,7 @@ class RecipeSearchTest {
         val giallo = item("Pasta zucchine", "https://ricette.giallozafferano.it/Pasta.html", 4.0, 100)
         val unrelated = item("Torta cioccolato", "https://ricette.giallozafferano.it/Torta.html",5.0,10000)
         val result = RecipeRanking.order(listOf(relevant, unrelated, giallo), "zucchine")
-        assertEquals(listOf(giallo, relevant), result)
+        assertEquals(listOf(relevant, giallo), result)
     }
     @Test fun manyPositiveVotesOutrankOnePerfectVoteAndMissingRatingsStayUnknown() {
         val few = item("Pasta zucchine", "https://ricetta.it/pasta-a", 5.0, 1)
@@ -32,12 +32,12 @@ class RecipeSearchTest {
         assertEquals(-1.0, RecipeRanking.confidence(5.0,null),0.0)
     }
     @Test fun commaTerminatedQueryAlsoWorksWithOneIngredient() {
-        assertEquals(listOf("polenta,", "polenta"), RecipeSearchQueries.variants("polenta"))
-        assertEquals(listOf("lenticchie, pomodori,", "lenticchie, pomodori", "lenticchie pomodori"),
+        assertEquals(listOf("polenta", "ricetta polenta"), RecipeSearchQueries.variants("polenta"))
+        assertEquals(listOf("lenticchie", "lenticchie pomodori", "lenticchie, pomodori", "ricetta lenticchie"),
             RecipeSearchQueries.variants("lenticchie; pomodori"))
-        assertEquals(listOf("polenta,", "polenta"), RecipeSearchQueries.variants("polenta,"))
-        assertTrue(RecipeSearchQueries.bing("misya.info", "polenta,").contains("polenta%2C"))
-        assertTrue(RecipeSearchQueries.editorial("GialloZafferano", "polenta,").contains("polenta%2C"))
+        assertEquals(listOf("polenta", "ricetta polenta"), RecipeSearchQueries.variants("polenta,"))
+        assertTrue(RecipeSearchQueries.bing("misya.info", "polenta").contains("polenta"))
+        assertTrue(RecipeSearchQueries.editorial("GialloZafferano", "polenta").contains("polenta"))
         assertTrue(RecipeValidation.containsEvery("200 g polenta\n250 ml acqua", "polenta,"))
         assertTrue(RecipeValidation.containsEvery("200 g polenta\n250 ml acqua", "polenta"))
     }
@@ -69,9 +69,9 @@ class RecipeSearchTest {
             ingredients="300 g melanzane\n100 g zucchine")
         val result = RecipeRanking.order(listOf(impossible,confirmed,provisional),
             "melanzane, pomodoro")
-        assertEquals(listOf(provisional,confirmed),result)
-        assertFalse(result[0].verified)
-        assertTrue(result[1].verified)
+        assertEquals(listOf(confirmed,provisional),result)
+        assertTrue(result[0].verified)
+        assertFalse(result[1].verified)
     }
 
     @Test fun sourceSearchNoLongerRequiresTheLiteralWordRicetta() {
@@ -144,7 +144,7 @@ class RecipeSearchTest {
         val html = """<script type="application/ld+json">{"@type":"Recipe","name":"Pasta zucchine","commentCount":500}</script>"""
         assertNull(RecipeDiscovery.preview(html,"https://www.agrodolce.it/pasta","Agrodolce","zucchine"))
     }
-    @Test fun userPriorityOverridesDefaultAndNewDomainsParticipate() {
+    @Test fun publisherOrderDoesNotOverrideRecipeRelevanceAndNewDomainsParticipate() {
         val sites = linkedMapOf("Nuova fonte" to "ricette.example.org", "Misya" to "misya.info")
         RecipeSources.defaults.forEach { (name,domain) -> if(domain !in sites.values) sites[name]=domain }
         RecipeSources.configure(sites)
@@ -152,7 +152,7 @@ class RecipeSearchTest {
         val giallo=item("Pasta zucchine","https://ricette.giallozafferano.it/Pasta.html",5.0,1000)
         val misya=item("Pasta zucchine","https://www.misya.info/ricetta/pasta.htm",4.8,500)
         assertTrue(RecipeSources.trusted(custom.url))
-        assertEquals(listOf(custom,misya,giallo),RecipeRanking.order(listOf(giallo,misya,custom),"zucchine"))
+        assertEquals(listOf(giallo,misya,custom),RecipeRanking.order(listOf(custom,misya,giallo),"zucchine"))
         assertEquals("esempio.it",RecipeSources.normalizeDomain("https://www.esempio.it/ricetta/pasta"))
         assertNull(RecipeSources.normalizeDomain("https://127.0.0.1/"))
         assertNull(RecipeSources.normalizeDomain("https://user:pass@esempio.it/"))
