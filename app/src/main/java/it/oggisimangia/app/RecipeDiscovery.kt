@@ -17,7 +17,7 @@ object RecipeDiscovery {
     private val searchHosts = setOf("www.bing.com", "www.google.com",
         "html.duckduckgo.com", "search.brave.com", "duckduckgo.com")
     private fun isSearchHost(url: String): Boolean =
-        try { java.net.URI(url).host?.lowercase() in searchHosts } catch (_: Exception) { false }
+        try { java.net.URI(url).host?.lowercase().orEmpty() in searchHosts } catch (_: Exception) { false }
 
     private fun download(url: String): String {
         var address = url
