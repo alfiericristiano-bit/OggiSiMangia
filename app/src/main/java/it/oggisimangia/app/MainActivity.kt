@@ -1774,7 +1774,7 @@ class MainActivity : Activity() {
         }
         RecipeSources.sites.entries.forEachIndexed { index, (name, domain) ->
             val siteRecipes = RecipeSourcePages.forSource(visible, domain)
-            label((index + 1).toString() + "ª fonte · " + name, 18f, true)
+            label("Fonte · " + name, 18f, true)
             label(domain + " · " + siteRecipes.count { it.verified &&
                 RecipeValidation.containsEvery(it.ingredients, searchIngredients) } +
                 " complete · " + siteRecipes.count { it.verified &&
