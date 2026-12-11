@@ -268,7 +268,7 @@ object RecipeDiscovery {
         } finally { discoveryPool.shutdownNow() }
 
         // Every configured site receives its own verification quota.
-        val verification = sites.flatMap { (site, _) -> groups[site].orEmpty().take(15) }
+        val verification = sites.flatMap { (site, _) -> groups[site].orEmpty().flatten().take(15) }
         val verifyPool = Executors.newFixedThreadPool(24)
         val checked = try {
             val futures = verifyPool.invokeAll(verification.map { candidate -> Callable {
