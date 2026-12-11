@@ -183,7 +183,9 @@ tap(text_node(kind,'Cerca ricetta'))
 search = snapshot('search')
 assert any(n.attrib.get('text') == 'Cerca ricetta' for n in search)
 assert any(n.attrib.get('text') == 'Pranzo · Alternativa' for n in search)
-assert any(n.attrib.get('content-desc') == 'Ingrediente principale' for n in search), 'Main ingredient field missing from recipe search'
+assert any(n.attrib.get('content-desc') == 'Descrivi in testo la ricetta che cerchi' for n in search), 'Recipe text input missing from search screen'
+assert any('Sorprendimi' in n.attrib.get('text','') for n in search), 'Surprise button missing from recipe search'
+assert any('Interpreta richiesta scritta' in n.attrib.get('text','') for n in search), 'AI text interpretation action missing from recipe search'
 button = text_node(search,'Ho un link')
 tap(button)
 link = snapshot('recipe-link')
