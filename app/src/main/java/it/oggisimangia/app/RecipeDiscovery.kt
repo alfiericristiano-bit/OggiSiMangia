@@ -173,12 +173,14 @@ object RecipeDiscovery {
         val url = RecipeSearchQueries.bing(domain, query, page * 10)
         val rssHits = try { candidates(download(url), site, domain) }
             catch (_: Exception) { emptyList() }
-        val hits = if (rssHits.isNotEmpty()) rssHits else try {
+        val htmlHits = try {
             candidates(download(url.replace("&format=rss", "")), site, domain)
         } catch (_: Exception) { emptyList() }
+        val hits = (rssHits + htmlHits)
+            .distinctBy { it.url.substringBefore('?').substringBefore('#').trimEnd('/') }
         val pool = Executors.newFixedThreadPool(6)
         return try {
-            val jobs = hits.take(12).map { candidate -> Callable {
+            val jobs = hits.take(20).map { candidate -> Callable {
                 try {
                     preview(download(candidate.url), candidate.url, candidate.site, ingredients, allowPartial = true)
                 } catch (_: Exception) {

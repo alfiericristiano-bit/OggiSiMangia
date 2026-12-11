@@ -1534,7 +1534,7 @@ class MainActivity : Activity() {
         val type = dropdown("Tipologia alimentare", RecipeTypeFilter.options, searchType)
         val difficulty = dropdown("Difficoltà desiderata", difficulties, searchDifficulty)
         val duration = dropdown("Tempo a disposizione", durations, searchDuration)
-        action("Priorità dei siti e nuove fonti") {
+        action("⚙ Gestisci siti e fonti") {
             searchIngredients = ingredients.values().joinToString(", ")
             searchCategory = category.selectedItem.toString()
             searchType = type.selectedItem.toString()
@@ -1606,7 +1606,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSourceSettings() {
-        screen("Fonti di ricerca", "L'ordine viene memorizzato per le prossime ricerche.",
+        screen("Fonti di ricerca", "Gestisci i siti consultati in parallelo.",
             "sources") { showSourceSettings() }
         label("Tutti i siti attivi vengono consultati in parallelo. L'ordine dell'elenco non assegna priorità: i risultati sono raggruppati per sito e l'obiettivo è almeno 10 ricette per fonte.", 14f)
         action("Aggiungi un sito") {
@@ -1739,12 +1739,18 @@ class MainActivity : Activity() {
 
     private fun filterByType(items: List<WebRecipe>): List<WebRecipe> {
         if (searchType == "Qualsiasi") return items
-        return items.filter {
-            RecipeTypeFilter.match(it.ingredients, searchType) != false
+        // A type is a preference, not a reason to hide results: keep each site's
+        // ten-result quota and move known mismatches after matching/unknown recipes.
+        return items.sortedBy {
+            when (RecipeTypeFilter.match(it.ingredients, searchType)) {
+                true -> 0
+                null -> 1
+                false -> 2
+            }
         }
     }
 
-    /** First show the configured sites separately in their saved priority order. */
+    /** Show every configured source independently; no publisher gets priority. */
     private fun showRecipeResults(items: List<WebRecipe>, offset: Int = 0) {
         lastSearchResults = items
         lastSearchOffset = 0
@@ -1761,16 +1767,16 @@ class MainActivity : Activity() {
             (confirmedCount - completeCount) + " con ingredienti parziali", 14f)
         label(confirmedCount.toString() + " schede con ingredienti leggibili · " +
             (visible.size - confirmedCount) + " collegamenti da controllare", 16f, true)
-        label("Ricette singole, ordinate per fonte e per ingrediente principale. La dicitura 'Da controllare' appare solo se non è stato possibile leggere la pagina: gli ingredienti secondari restano da verificare.", 13f)
+        label("Ricette raggruppate per fonte e ordinate per corrispondenza degli ingredienti. «Da controllare» indica che il sito non ha consentito la lettura automatica: apri la ricetta per verificare.", 13f)
         actionRow("🔎 Modifica ricerca", { showSearch() },
-            "⚙ Fonti e priorità", { showSourceSettings() })
+            "⚙ Fonti di ricerca", { showSourceSettings() })
         if (visible.isEmpty()) {
             label("Nessuna ricetta verificata per gli ingredienti indicati. Alcuni siti potrebbero bloccare la lettura automatica: puoi richiedere altre pagine per un sito oppure aprirlo manualmente.", 14f)
         }
         if (RecipeSources.sites.isEmpty()) {
             action("＋ Aggiungi un sito di ricette") { showSourceSettings() }
         }
-        RecipeSources.sites.entries.forEachIndexed { index, (name, domain) ->
+        RecipeSources.sites.entries.forEach { (name, domain) ->
             val siteRecipes = RecipeSourcePages.forSource(visible, domain)
             label("Fonte · " + name, 18f, true)
             label(domain + " · " + siteRecipes.size + "/10 proposte · " +
