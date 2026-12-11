@@ -54,8 +54,7 @@ object RecipeRanking {
                     RecipeValidation.containsEvery(it.ingredients, ingredients)
                  else RecipeValidation.mentionsMainInTitle(it.title, ingredients))
         }
-        .sortedWith(compareBy<WebRecipe> { RecipeSources.priority(it.url) }
-            .thenByDescending { it.verified }
+        .sortedWith(compareByDescending<WebRecipe> { it.verified }
             // Within a source, show dishes named after the principal ingredient first.
             .thenByDescending {
                 RecipeValidation.mentionsMainInTitle(it.title, ingredients)
@@ -75,8 +74,7 @@ object RecipeRanking {
             RecipeValidation.isLikelyRecipeLink(it.title, it.url) &&
                 (if (it.verified) IngredientMatcher.containsEvery(it.ingredients, main)
                 else RecipeValidation.mentionsMainInTitle(it.title, ingredients))
-        }.sortedWith(compareBy<WebRecipe> { RecipeSources.priority(it.url) }
-            .thenByDescending { it.verified }
+        }.sortedWith(compareByDescending<WebRecipe> { it.verified }
             .thenByDescending {
                 it.verified && RecipeValidation.containsEvery(it.ingredients, ingredients)
             }
