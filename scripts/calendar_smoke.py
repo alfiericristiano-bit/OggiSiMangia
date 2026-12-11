@@ -183,7 +183,7 @@ tap(text_node(kind,'Cerca ricetta'))
 search = snapshot('search')
 assert any(n.attrib.get('text') == 'Cerca ricetta' for n in search)
 assert any(n.attrib.get('text') == 'Pranzo · Alternativa' for n in search)
-assert any('Massimo 10 ingredienti' in n.attrib.get('text','') for n in search)
+assert any(n.attrib.get('content-desc') == 'Ingrediente principale' for n in search), 'Main ingredient field missing from recipe search'
 button = text_node(search,'Ho un link')
 tap(button)
 link = snapshot('recipe-link')
