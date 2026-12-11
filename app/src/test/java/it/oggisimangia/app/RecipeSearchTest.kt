@@ -17,12 +17,12 @@ class RecipeSearchTest {
         assertFalse(RecipeSources.trusted("https://giallozafferano.it.example.org/"))
         assertFalse(RecipeSources.trusted("http://www.misya.info/ricetta/"))
     }
-    @Test fun priorityNeverResurrectsIrrelevantGialloRecipes() {
+    @Test fun sourcePriorityDoesNotOverrideRelevanceOrRatings() {
         val relevant = item("Pasta zucchine", "https://www.misya.info/ricetta/pasta.htm", 5.0, 500)
         val giallo = item("Pasta zucchine", "https://ricette.giallozafferano.it/Pasta.html", 4.0, 100)
         val unrelated = item("Torta cioccolato", "https://ricette.giallozafferano.it/Torta.html",5.0,10000)
         val result = RecipeRanking.order(listOf(relevant, unrelated, giallo), "zucchine")
-        assertEquals(listOf(giallo, relevant), result)
+        assertEquals(listOf(relevant, giallo), result)
     }
     @Test fun manyPositiveVotesOutrankOnePerfectVoteAndMissingRatingsStayUnknown() {
         val few = item("Pasta zucchine", "https://ricetta.it/pasta-a", 5.0, 1)
@@ -69,7 +69,7 @@ class RecipeSearchTest {
             ingredients="300 g melanzane\n100 g zucchine")
         val result = RecipeRanking.order(listOf(impossible,confirmed,provisional),
             "melanzane, pomodoro")
-        assertEquals(listOf(provisional,confirmed),result)
+        assertEquals(listOf(confirmed,provisional),result)
         assertFalse(result[0].verified)
         assertTrue(result[1].verified)
     }
@@ -144,7 +144,7 @@ class RecipeSearchTest {
         val html = """<script type="application/ld+json">{"@type":"Recipe","name":"Pasta zucchine","commentCount":500}</script>"""
         assertNull(RecipeDiscovery.preview(html,"https://www.agrodolce.it/pasta","Agrodolce","zucchine"))
     }
-    @Test fun userPriorityOverridesDefaultAndNewDomainsParticipate() {
+    @Test fun customDomainsAreAllowedButSourceOrderDoesNotOverrideRatings() {
         val sites = linkedMapOf("Nuova fonte" to "ricette.example.org", "Misya" to "misya.info")
         RecipeSources.defaults.forEach { (name,domain) -> if(domain !in sites.values) sites[name]=domain }
         RecipeSources.configure(sites)
@@ -152,7 +152,7 @@ class RecipeSearchTest {
         val giallo=item("Pasta zucchine","https://ricette.giallozafferano.it/Pasta.html",5.0,1000)
         val misya=item("Pasta zucchine","https://www.misya.info/ricetta/pasta.htm",4.8,500)
         assertTrue(RecipeSources.trusted(custom.url))
-        assertEquals(listOf(custom,misya,giallo),RecipeRanking.order(listOf(giallo,misya,custom),"zucchine"))
+        assertEquals(listOf(giallo,misya,custom),RecipeRanking.order(listOf(custom,misya,giallo),"zucchine"))
         assertEquals("esempio.it",RecipeSources.normalizeDomain("https://www.esempio.it/ricetta/pasta"))
         assertNull(RecipeSources.normalizeDomain("https://127.0.0.1/"))
         assertNull(RecipeSources.normalizeDomain("https://user:pass@esempio.it/"))
