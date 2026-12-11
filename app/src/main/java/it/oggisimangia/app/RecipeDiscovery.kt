@@ -196,31 +196,35 @@ object RecipeDiscovery {
         require(page >= 1)
         require(RecipeSources.sites[site] == domain) { "Fonte non configurata" }
         val query = RecipeSearchQueries.variants(ingredients).lastOrNull() ?: return emptyList()
-        val url = RecipeSearchQueries.bing(domain, query, page * 10)
-        val rssHits = try { candidates(download(url), site, domain) }
-            catch (_: Exception) { emptyList() }
-        val hits = if (rssHits.isNotEmpty()) rssHits else try {
-            candidates(download(url.replace("&format=rss", "")), site, domain)
-        } catch (_: Exception) { emptyList() }
-        val pool = Executors.newFixedThreadPool(6)
+        val encoded = URLEncoder.encode("site:$domain $query ricetta", "UTF-8")
+        val offset = page * 10
+        val urls = listOf(
+            "https://www.bing.com/search?q=$encoded&format=rss&first=" + (offset + 1),
+            "https://www.google.com/search?q=$encoded&num=30&start=$offset",
+            "https://html.duckduckgo.com/html/?q=$encoded&s=$offset",
+            "https://search.brave.com/search?q=$encoded&source=web&offset=$offset"
+        )
+        val pool = Executors.newFixedThreadPool(8)
         return try {
-            val jobs = hits.take(12).map { candidate -> Callable {
+            val discovery = pool.invokeAll(urls.map { url -> Callable {
+                try { candidates(download(url), site, domain) }
+                catch (_: Exception) { emptyList() }
+            } }, 18, TimeUnit.SECONDS).flatMap {
+                try { if (it.isCancelled) emptyList() else it.get() }
+                catch (_: Exception) { emptyList() }
+            }.distinctBy { it.url.substringBefore('?').trimEnd('/') }.take(24)
+            val checked = pool.invokeAll(discovery.map { candidate -> Callable {
+                try { preview(download(candidate.url), candidate.url, site, ingredients, allowPartial = true) }
+                catch (_: Exception) { pendingPreview(candidate, ingredients) }
+            } }, 29, TimeUnit.SECONDS).mapIndexedNotNull { index, future ->
                 try {
-                    preview(download(candidate.url), candidate.url, candidate.site, ingredients, allowPartial = true)
-                } catch (_: Exception) {
-                    // Network/robots/timeouts: only a plausible dish using the main
-                    // ingredient is shown as genuinely not yet verified.
-                    pendingPreview(candidate, ingredients)
-                }
-            } }
-            val checked = pool.invokeAll(jobs, 29, TimeUnit.SECONDS).mapIndexedNotNull { index, future ->
-                try {
-                    if (future.isCancelled) pendingPreview(hits[index], ingredients) else future.get()
-                } catch (_: Exception) { pendingPreview(hits[index], ingredients) }
+                    if (future.isCancelled) pendingPreview(discovery[index], ingredients) else future.get()
+                } catch (_: Exception) { pendingPreview(discovery[index], ingredients) }
             }
             RecipeRanking.orderFlexible(checked, ingredients)
         } finally { pool.shutdownNow() }
     }
+
 
     /** Search every configured source through four independent public search engines.
      * No API key is required; HTML endpoints can still rate-limit or change.
