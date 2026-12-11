@@ -26,7 +26,18 @@ object RecipeSearchIntent {
         return value.takeUnless { it in setOf("ricetta", "ricette", "piatto", "piatti", "idea", "idee", "un", "una", "per favore") }.orEmpty()
     }
 
+    fun explicitIngredients(input: String): List<String>? {
+        val phrase = normalize(input).take(500)
+        if (!phrase.any { it == ',' || it == ';' || it == '\n' }) return null
+        return phrase.split(',', ';', '\n')
+            .flatMap { part -> part.split(Regex("\\s+e\\s+")) }
+            .map { removeBoilerplate(it).trim(' ', '.', '?', '!', ':') }
+            .filter { it.isNotBlank() && it.length <= 65 }
+            .distinct().take(10).takeIf { it.isNotEmpty() }
+    }
+
     fun ingredients(input: String): List<String> {
+        explicitIngredients(input)?.let { return it }
         val phrase = normalize(input).take(500)
         if (phrase.isBlank()) return emptyList()
         if (phrase in setOf("per favore", "cerca", "cercami", "cerco", "ricette", "ricetta")) return emptyList()

@@ -87,7 +87,7 @@ object RecipeDiscovery {
                 add(it.attr("href"), it.text())
             }
         }
-        return found.values.take(16)
+        return found.values.take(40)
     }
 
     /** Interleave sources before HTTP verification so one site cannot consume all time slots. */
@@ -96,10 +96,8 @@ object RecipeDiscovery {
         return (0 until largest).flatMap { index -> groups.mapNotNull { it.getOrNull(index) } }
     }
 
-    private fun pendingPreview(candidate: Candidate, ingredients: String): WebRecipe? =
-        if (RecipeValidation.mentionsMainInTitle(candidate.title, ingredients))
-            WebRecipe(candidate.title, "", candidate.url, candidate.site, verified = false)
-        else null
+    private fun pendingPreview(candidate: Candidate, ingredients: String): WebRecipe =
+        WebRecipe(candidate.title, "", candidate.url, candidate.site, verified = false)
 
     internal fun schema(html: String): JSONObject? {
         val found = mutableListOf<JSONObject>()
@@ -171,7 +169,7 @@ object RecipeDiscovery {
     fun searchNextPage(ingredients: String, site: String, domain: String, page: Int): List<WebRecipe> {
         require(page >= 1)
         require(RecipeSources.sites[site] == domain) { "Fonte non configurata" }
-        val query = RecipeSearchQueries.variants(ingredients).lastOrNull() ?: return emptyList()
+        val query = RecipeSearchQueries.variants(ingredients).firstOrNull() ?: return emptyList()
         val url = RecipeSearchQueries.bing(domain, query, page * 10)
         val rssHits = try { candidates(download(url), site, domain) }
             catch (_: Exception) { emptyList() }
@@ -199,51 +197,68 @@ object RecipeDiscovery {
     }
 
     fun search(ingredients: String, category: String, difficulty: String, duration: String): List<WebRecipe> {
-        val queries = RecipeSearchQueries.variants(ingredients)
+        val queries = RecipeSearchQueries.variants(ingredients).take(2)
         val sites = RecipeSources.sites.toList()
         if (queries.isEmpty() || sites.isEmpty()) return emptyList()
-        val executor = Executors.newFixedThreadPool(12)
-        try {
-            // Candidate discovery and page verification have separate budgets.
-            val discoveryJobs = sites.map { (site, domain) -> Callable {
+
+        // Each configured source has its own quota. Search the main ingredient first,
+        // then broaden with the complete ingredient list; never spend one site's quota
+        // on another site's results.
+        val discoveryPool = Executors.newFixedThreadPool(sites.size.coerceAtMost(12))
+        val candidatesBySite = try {
+            val jobs = sites.map { (site, domain) -> Callable {
                 val found = linkedMapOf<String, Candidate>()
-                // Start with a normal query; commas and RSS syntax can suppress other sites.
-                for (query in queries.reversed()) {
-                    try {
-                        val url = RecipeSearchQueries.bing(domain, query)
-                        var retrieved = candidates(download(url), site, domain)
-                        if (retrieved.isEmpty()) {
-                            retrieved = try { candidates(download(url.replace("&format=rss", "")), site, domain) }
-                                catch (_: Exception) { emptyList() }
+                queries.forEachIndexed { queryIndex, query ->
+                    val offsets = if (queryIndex == 0) listOf(0, 10, 20) else listOf(0, 10)
+                    for (offset in offsets) {
+                        if (found.size >= 10) break
+                        val rssUrl = RecipeSearchQueries.bing(domain, query, offset)
+                        try {
+                            candidates(download(rssUrl), site, domain).forEach {
+                                found.putIfAbsent(it.url.substringBefore('?'), it)
+                            }
+                        } catch (_: Exception) { }
+                        if (found.size < 10) {
+                            try {
+                                candidates(download(rssUrl.replace("&format=rss", "")), site, domain)
+                                    .forEach { found.putIfAbsent(it.url.substringBefore('?'), it) }
+                            } catch (_: Exception) { }
                         }
-                        retrieved.forEach { found.putIfAbsent(it.url.substringBefore('?'), it) }
-                    } catch (_: Exception) { /* Continue with another query; don't discard other sites. */ }
-                    if (found.size >= 8) break
+                    }
+                    if (found.size >= 10) return@forEachIndexed
                 }
-                found.values.take(8)
+                found.values.take(10)
             } }
-            val groups = executor.invokeAll(discoveryJobs, 28, TimeUnit.SECONDS).map {
-                try { if (it.isCancelled) emptyList() else it.get() }
+            discoveryPool.invokeAll(jobs, 68, TimeUnit.SECONDS).map { future ->
+                try { if (future.isCancelled) emptyList() else future.get() }
                 catch (_: Exception) { emptyList() }
             }
-            // Round-robin ensures the first verification wave covers every source.
-            val candidates = roundRobin(groups)
-                .distinctBy { it.url.substringBefore('?').substringBefore('#').trimEnd('/') }
-            val checks = candidates.map { candidate -> Callable {
+        } finally { discoveryPool.shutdownNow() }
+
+        // Verify up to ten links per source in parallel. If a publisher blocks
+        // automated reading, keep its search result as explicitly unverified rather
+        // than silently dropping the entire source.
+        val candidates = roundRobin(candidatesBySite)
+            .distinctBy { it.url.substringBefore('?').substringBefore('#').trimEnd('/') }
+        if (candidates.isEmpty()) return emptyList()
+        val verifyPool = Executors.newFixedThreadPool(candidates.size.coerceAtMost(24))
+        val checked = try {
+            val jobs = candidates.map { candidate -> Callable {
                 try {
                     preview(download(candidate.url), candidate.url, candidate.site, ingredients, allowPartial = true)
-                } catch (_: Exception) {
-                    pendingPreview(candidate, ingredients)
-                }
+                        ?: pendingPreview(candidate, ingredients)
+                } catch (_: Exception) { pendingPreview(candidate, ingredients) }
             } }
-            val futures = executor.invokeAll(checks, 43, TimeUnit.SECONDS)
-            val all = futures.mapIndexedNotNull { index, future ->
+            verifyPool.invokeAll(jobs, 58, TimeUnit.SECONDS).mapIndexedNotNull { index, future ->
                 try {
                     if (future.isCancelled) pendingPreview(candidates[index], ingredients)
                     else future.get()
                 } catch (_: Exception) { pendingPreview(candidates[index], ingredients) }
             }
-            return RecipeRanking.orderFlexible(all, ingredients)
-        } finally { executor.shutdownNow() }
+        } finally { verifyPool.shutdownNow() }
+
+        // The results screen groups by source; ranking is about recipe quality and
+        // ingredient match only, never a preferred publisher.
+        RecipeRanking.orderFlexible(checked, ingredients)
     }
 }

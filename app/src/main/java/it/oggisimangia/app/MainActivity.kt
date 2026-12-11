@@ -96,6 +96,8 @@ class MainActivity : Activity() {
     private val siteMorePages = mutableMapOf<String, Int>()
     private val siteResultsExhausted = mutableSetOf<String>()
     private var searchResultGeneration = 0
+    private var surpriseSearch = false
+    private var lastSurpriseUrl = ""
     private var photoLabel: TextView? = null
     private val expandedMeals = mutableSetOf<String>()
     private var currentPageKey = ""
@@ -1499,6 +1501,7 @@ class MainActivity : Activity() {
             } else {
                 searchNaturalPrompt = request
                 val fallback = RecipeSearchIntent.ingredients(request)
+                val explicit = RecipeSearchIntent.explicitIngredients(request)
                 fun populate(values: List<String>) {
                     if (currentPageKey != "search" || isFinishing || isDestroyed) return
                     if (values.isEmpty()) {
@@ -1513,13 +1516,18 @@ class MainActivity : Activity() {
                         "Ingredienti individuati: ${values.joinToString(", ")}. Controlla e premi Cerca ricette.",
                         Toast.LENGTH_LONG).show()
                 }
-                nano.suggestSearchIngredients(request) { proposed ->
-                    runOnUiThread { populate(proposed ?: fallback) }
+                if (explicit != null) {
+                    // Ingredient-only input is already structured: preserve its order.
+                    populate(explicit)
+                } else {
+                    nano.suggestSearchIngredients(request) { proposed ->
+                        runOnUiThread { populate(proposed ?: fallback) }
+                    }
                 }
             }
         }
         label("Quali ingredienti hai a disposizione?", 17f, true)
-        label("Primo campo: ingrediente principale obbligatorio (es. pasta, riso, pollo, patate). Massimo 10 ingredienti: gli altri sono preferenze; le ricette con corrispondenza parziale vengono segnalate.", 13f)
+        label("Primo campo: ingrediente principale. Gli altri ingredienti vanno aggiunti con «＋ Ingrediente». Tutti i siti attivi vengono consultati in parallelo; obiettivo minimo 10 ricette per ciascun sito.", 13f)
         val ingredients = IngredientInputs(this, searchIngredients) { searchIngredients = it }
         content.addView(ingredients)
         val category = dropdown("Portata", categories, searchCategory)
@@ -1548,7 +1556,7 @@ class MainActivity : Activity() {
             searchDuration = duration.selectedItem.toString()
             val progress = AlertDialog.Builder(this)
                 .setTitle("Ricerca delle ricette")
-                .setMessage("Consulto i siti secondo le priorità impostate...")
+                .setMessage("Consulto tutti i siti in parallelo e raccolgo almeno 10 proposte per ciascuno...")
                 .setCancelable(false)
                 .create()
             progress.show()
@@ -1556,31 +1564,38 @@ class MainActivity : Activity() {
             val selectedCategory = searchCategory
             val selectedDifficulty = searchDifficulty
             val selectedDuration = searchDuration
+            val chooseSurprise = surpriseSearch
+            surpriseSearch = false
             Thread {
                 val results = try {
-                    val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
-                    try {
-                        val jobs = listOf(
-                            java.util.concurrent.Callable { RecipeFinder.search(selectedIngredients, selectedCategory, selectedDifficulty, selectedDuration) },
-                            java.util.concurrent.Callable { RecipeDiscovery.search(selectedIngredients, selectedCategory, selectedDifficulty, selectedDuration) }
-                        )
-                        val all = executor.invokeAll(jobs, 80, java.util.concurrent.TimeUnit.SECONDS).flatMap {
-                            try { if (it.isCancelled) emptyList() else it.get() } catch (_: Exception) { emptyList() }
-                        }
-                        // Prefer enriched Recipe data for duplicates, then apply one common order.
-                        val unique = all.groupBy { it.url.substringBefore('?').substringBefore('#').trimEnd('/') }
-                            .values.map { duplicates -> duplicates.maxBy { r ->
-                                (if (r.rating != null) 2 else 0) + (if (r.feedbackCount != null) 2 else 0) + r.relevance
-                            } }
-                        RecipeRanking.orderFlexible(unique, selectedIngredients)
-                    } finally { executor.shutdownNow() }
+                    RecipeDiscovery.search(selectedIngredients, selectedCategory, selectedDifficulty, selectedDuration)
                 } catch (_: Exception) { emptyList() }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     progress.dismiss()
-                    if (generation == searchResultGeneration) showRecipeResults(results)
+                    if (generation == searchResultGeneration) {
+                        if (chooseSurprise && results.isNotEmpty()) {
+                            val choices = results.filter { it.url != lastSurpriseUrl }.ifEmpty { results }
+                            val selected = choices.random()
+                            lastSurpriseUrl = selected.url
+                            showOnlineDetail(selected)
+                        } else {
+                            showRecipeResults(results)
+                            if (chooseSurprise) Toast.makeText(this,
+                                "Non ho trovato una proposta automatica: controlla i risultati per sito.",
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
             }.start()
+        }
+        action("🎲 Sorprendimi") {
+            val typed = ingredients.query(allowEmpty = true) ?: return@action
+            searchIngredients = typed.ifBlank {
+                listOf("pasta", "riso", "uova", "patate", "pollo", "ceci", "zucchine", "melanzane").random()
+            }
+            surpriseSearch = true
+            showSearch(autoSearch = true)
         }
         if (autoSearch) searchButton.post { if (searchButton.isAttachedToWindow) searchButton.performClick() }
         actionRow("↻ Azzera ingredienti", {
@@ -1593,7 +1608,7 @@ class MainActivity : Activity() {
     private fun showSourceSettings() {
         screen("Fonti di ricerca", "L'ordine viene memorizzato per le prossime ricerche.",
             "sources") { showSourceSettings() }
-        label("Le fonti con priorità più alta vengono prima nei risultati compatibili. Seguono pertinenza e valutazioni degli utenti, quando disponibili.", 14f)
+        label("Tutti i siti attivi vengono consultati in parallelo. L'ordine dell'elenco non assegna priorità: i risultati sono raggruppati per sito e l'obiettivo è almeno 10 ricette per fonte.", 14f)
         action("Aggiungi un sito") {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
             val name = EditText(this).apply { hint = "Nome del sito"; contentDescription = "Nome del sito" }
@@ -1633,30 +1648,12 @@ class MainActivity : Activity() {
                 setPadding(dp(7), dp(6), dp(7), dp(6))
                 background = outlined(Color.WHITE, 15f)
             }
-            val spinner = Spinner(this).apply {
-                adapter = ArrayAdapter(this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item, names)
-                setSelection(position)
-                background = outlined(Color.WHITE, 15f)
-                setPadding(dp(9), 0, dp(5), 0)
-                contentDescription = "${position + 1}ª priorità: " + entry.key
-            }
-            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) { }
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, selected: Int, id: Long) {
-                    if (selected == position) return
-                    val reordered = entries.toMutableList()
-                    java.util.Collections.swap(reordered, position, selected)
-                    sourcePreferences.save(reordered.associateTo(linkedMapOf()) { it.key to it.value })
-                    showSourceSettings()
-                }
-            }
             row.addView(TextView(this).apply {
-                text = "${position + 1}."
+                text = "${position + 1}.  " + entry.key + "\n" + entry.value
                 textSize = 14f
                 setTextColor(familyDeep)
-            }, LinearLayout.LayoutParams(dp(25), -2))
-            row.addView(spinner, LinearLayout.LayoutParams(0, dp(44), 1f))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+            }, LinearLayout.LayoutParams(0, dp(52), 1f))
             val remove = Button(this).apply {
                 text = "🗑"; textSize = 15f
                 isAllCaps = false
@@ -1752,7 +1749,7 @@ class MainActivity : Activity() {
     private fun showRecipeResults(items: List<WebRecipe>, offset: Int = 0) {
         lastSearchResults = items
         lastSearchOffset = 0
-        screen("Risultati per sito", "Ricette raggruppate per fonte, senza taglio globale a 10.",
+        screen("Risultati per sito", "Obiettivo: almeno 10 ricette per ciascuna fonte, senza priorità tra siti.",
             "recipe-sites") { showRecipeResults(lastSearchResults) }
         val visible = filterByType(items)
         val confirmedCount = visible.count { it.verified }
@@ -1776,8 +1773,9 @@ class MainActivity : Activity() {
         }
         RecipeSources.sites.entries.forEachIndexed { index, (name, domain) ->
             val siteRecipes = RecipeSourcePages.forSource(visible, domain)
-            label((index + 1).toString() + "ª fonte · " + name, 18f, true)
-            label(domain + " · " + siteRecipes.count { it.verified &&
+            label("Fonte · " + name, 18f, true)
+            label(domain + " · " + siteRecipes.size + "/10 proposte · " +
+                siteRecipes.count { it.verified &&
                 RecipeValidation.containsEvery(it.ingredients, searchIngredients) } +
                 " complete · " + siteRecipes.count { it.verified &&
                 !RecipeValidation.containsEvery(it.ingredients, searchIngredients) } +
@@ -1790,10 +1788,10 @@ class MainActivity : Activity() {
                     showSiteRecipeResults(name, domain, 0)
                 }
             } else {
-                label("Non ho recuperato proposte da questa fonte: il sito o il motore di ricerca potrebbero limitare l'accesso. Puoi cercare su altre pagine o aprire il sito.", 13f)
+                label("Nessuna proposta recuperata al primo tentativo. Il sito potrebbe limitare l'accesso: puoi riprovare la ricerca su questa fonte o aprirla manualmente.", 13f)
             }
-            if (name !in siteResultsExhausted) {
-                action("＋ Cerca altre ricette su " + name) {
+            if (siteRecipes.size < 10 || name !in siteResultsExhausted) {
+                action("＋ Completa le 10 ricette · " + name) {
                     searchMoreRecipesOnSite(name, domain)
                 }
             }

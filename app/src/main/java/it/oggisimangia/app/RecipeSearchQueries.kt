@@ -14,11 +14,9 @@ object RecipeSearchQueries {
     fun variants(ingredients: String): List<String> {
         val terms = terms(ingredients)
         if (terms.isEmpty()) return emptyList()
-        return listOf(
-            terms.joinToString(", ", postfix = ","),
-            terms.joinToString(", "),
-            terms.joinToString(" ")
-        ).distinct()
+        val main = terms.first()
+        val all = terms.joinToString(" ")
+        return listOf(main, all, terms.joinToString(", "), "ricetta $main").distinct()
     }
 
     fun bing(domain: String, query: String, offset: Int = 0): String {
