@@ -57,9 +57,10 @@ object RecipeDiscovery {
             host.contains("duckduckgo.com") && uri.path.orEmpty().contains("/l/") ->
                 query.split("&").firstOrNull { it.startsWith("uddg=") }?.substringAfter("=")
                     ?.let { URLDecoder.decode(it, "UTF-8") }
-            host == "www.google.com" && uri.path == "/url" ->
-                query.split("&").firstOrNull { it.startsWith("q=") }?.substringAfter("=")
-                    ?.let { URLDecoder.decode(it, "UTF-8") }
+            (host == "www.google.com" && uri.path == "/url") ||
+                (host == "search.brave.com" && uri.path.orEmpty().startsWith("/redirect")) ->
+                query.split("&").firstOrNull { it.startsWith("q=") || it.startsWith("url=") }
+                    ?.substringAfter("=")?.let { URLDecoder.decode(it, "UTF-8") }
             else -> raw
         } ?: return null
         target.takeIf { it.startsWith("https://") }
