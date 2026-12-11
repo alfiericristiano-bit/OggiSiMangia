@@ -279,20 +279,29 @@ object RecipeDiscovery {
         } finally { discoveryPool.shutdownNow() }
 
         // Every configured site receives its own verification quota.
-        val verification = sites.flatMap { (site, _) -> groups[site].orEmpty().take(15) }
+        val perSiteCandidates = sites.associate { (site, _) ->
+            site to groups[site].orEmpty().take(30)
+        }
+        val verification = sites.flatMap { (site, _) -> perSiteCandidates[site].orEmpty().take(15) }
         val verifyPool = Executors.newFixedThreadPool(24)
         val checked = try {
             val futures = verifyPool.invokeAll(verification.map { candidate -> Callable {
                 try {
                     preview(download(candidate.url), candidate.url, candidate.site, ingredients, allowPartial = true)
+                        ?: pendingPreview(candidate, ingredients)
                 } catch (_: Exception) { pendingPreview(candidate, ingredients) }
             } }, 43, TimeUnit.SECONDS)
-            verification.mapIndexedNotNull { index, candidate ->
+            val verifiedOrPending = verification.mapIndexedNotNull { index, candidate ->
                 try {
                     if (futures[index].isCancelled) pendingPreview(candidate, ingredients)
                     else futures[index].get()
                 } catch (_: Exception) { pendingPreview(candidate, ingredients) }
             }
+            // Keep additional search-index links visible as explicitly unverified proposals.
+            val overflow = sites.flatMap { (site, _) ->
+                perSiteCandidates[site].orEmpty().drop(15).mapNotNull { pendingPreview(it, ingredients) }
+            }
+            verifiedOrPending + overflow
         } finally { verifyPool.shutdownNow() }
 
         // Equal source treatment: no GialloZafferano-first ordering.
