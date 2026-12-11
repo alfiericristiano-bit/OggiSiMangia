@@ -1643,38 +1643,18 @@ class MainActivity : Activity() {
         }
         label("Puoi eliminare singolarmente qualsiasi sito: non verrà più consultato. " +
             "La modifica rimane anche dopo il riavvio e gli aggiornamenti.", 13f)
-        val names = entries.map { it.key }.toTypedArray()
-        entries.forEachIndexed { position, entry ->
+        entries.forEach { entry ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(7), dp(6), dp(7), dp(6))
+                setPadding(dp(10), dp(6), dp(7), dp(6))
                 background = outlined(Color.WHITE, 15f)
-            }
-            val spinner = Spinner(this).apply {
-                adapter = ArrayAdapter(this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item, names)
-                setSelection(position)
-                background = outlined(Color.WHITE, 15f)
-                setPadding(dp(9), 0, dp(5), 0)
-                contentDescription = "${position + 1}ª priorità: " + entry.key
-            }
-            spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) { }
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, selected: Int, id: Long) {
-                    if (selected == position) return
-                    val reordered = entries.toMutableList()
-                    java.util.Collections.swap(reordered, position, selected)
-                    sourcePreferences.save(reordered.associateTo(linkedMapOf()) { it.key to it.value })
-                    showSourceSettings()
-                }
             }
             row.addView(TextView(this).apply {
-                text = "${position + 1}."
+                text = entry.key + "\\n" + entry.value
                 textSize = 14f
                 setTextColor(familyDeep)
-            }, LinearLayout.LayoutParams(dp(25), -2))
-            row.addView(spinner, LinearLayout.LayoutParams(0, dp(44), 1f))
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
             val remove = Button(this).apply {
                 text = "🗑"; textSize = 15f
                 isAllCaps = false
