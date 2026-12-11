@@ -70,8 +70,8 @@ class RecipeSearchTest {
         val result = RecipeRanking.order(listOf(impossible,confirmed,provisional),
             "melanzane, pomodoro")
         assertEquals(listOf(confirmed,provisional),result)
-        assertFalse(result[0].verified)
-        assertTrue(result[1].verified)
+        assertTrue(result[0].verified)
+        assertFalse(result[1].verified)
     }
 
     @Test fun sourceSearchNoLongerRequiresTheLiteralWordRicetta() {
