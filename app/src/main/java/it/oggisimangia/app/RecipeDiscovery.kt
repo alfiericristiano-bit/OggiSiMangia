@@ -42,12 +42,18 @@ object RecipeDiscovery {
         val rss = rssLinks(body, domain)
         if (rss.isNotEmpty()) return rss
         return Jsoup.parse(body).select("a[href]")
-            .mapNotNull { anchor -> unwrapSearchUrl(anchor.absUrl("href")) }
+            .mapNotNull { anchor -> unwrapSearchUrl(absoluteSearchUrl(anchor.attr("href").trim())) }
             .filter { RecipeSources.belongs(it, domain) }.distinct().take(30)
     }
 
 
     internal data class Candidate(val url: String, val title: String, val site: String)
+
+    private fun absoluteSearchUrl(raw: String): String = when {
+        raw.startsWith("//") -> "https:$raw"
+        raw.startsWith("/") -> "https://www.google.com$raw"
+        else -> raw
+    }
 
     private fun unwrapSearchUrl(raw: String): String? = try {
         val uri = java.net.URI(raw)
@@ -107,7 +113,7 @@ object RecipeDiscovery {
         if (found.isEmpty()) {
             val html = Jsoup.parse(body)
             html.select("a[href]").forEach {
-                val href = unwrapSearchUrl(it.absUrl("href")) ?: return@forEach
+                val href = unwrapSearchUrl(absoluteSearchUrl(it.attr("href").trim())) ?: return@forEach
                 add(href, it.text())
             }
         }
