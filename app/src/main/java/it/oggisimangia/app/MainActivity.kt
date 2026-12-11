@@ -1475,6 +1475,24 @@ class MainActivity : Activity() {
         label("Giorno scelto: " + selectedDate.format(dateFormatter), 16f, true)
         if (searchForDay) label(selectedMeal + " · " + if (selectedAlternative) "Alternativa" else "Principale", 16f, true)
         actionRow("🔗 Ho un link", { showRecipeLink() }, "📅 Pasti del giorno", { showCalendar() })
+        action("🎲 Sorprendimi · Cerca una ricetta casuale") {
+            val ideas = listOf(
+                listOf("pasta", "zucchine", "speck"),
+                listOf("riso", "salsiccia", "pomodoro"),
+                listOf("pollo", "limone", "rosmarino"),
+                listOf("patate", "formaggio", "prosciutto"),
+                listOf("uova", "spinaci", "parmigiano"),
+                listOf("ceci", "pomodoro", "rosmarino"),
+                listOf("melanzane", "mozzarella", "pomodoro"),
+                listOf("tonno", "patate", "olive"),
+                listOf("zucca", "riso", "gorgonzola"),
+                listOf("salmone", "zucchine", "limone")
+            )
+            val chosen = ideas.random()
+            searchIngredients = chosen.joinToString(", ")
+            searchNaturalPrompt = "Sorprendimi con una ricetta a base di " + chosen.joinToString(", ")
+            showSearch(autoSearch = true)
+        }
         label("✨ AI per cercare ricette (testo, senza microfono)", 17f, true)
         label("Scrivi liberamente cosa vuoi cucinare. L'AI locale, se supportata " +
             "dal telefono, ti aiuta a riconoscere gli ingredienti. Altrimenti l'app " +
@@ -1526,7 +1544,7 @@ class MainActivity : Activity() {
         val type = dropdown("Tipologia alimentare", RecipeTypeFilter.options, searchType)
         val difficulty = dropdown("Difficoltà desiderata", difficulties, searchDifficulty)
         val duration = dropdown("Tempo a disposizione", durations, searchDuration)
-        action("Priorità dei siti e nuove fonti") {
+        action("Gestisci i siti di ricerca") {
             searchIngredients = ingredients.values().joinToString(", ")
             searchCategory = category.selectedItem.toString()
             searchType = type.selectedItem.toString()
@@ -1548,7 +1566,7 @@ class MainActivity : Activity() {
             searchDuration = duration.selectedItem.toString()
             val progress = AlertDialog.Builder(this)
                 .setTitle("Ricerca delle ricette")
-                .setMessage("Consulto i siti secondo le priorità impostate...")
+                .setMessage("Interrogo contemporaneamente più motori su tutti i siti...")
                 .setCancelable(false)
                 .create()
             progress.show()
@@ -1591,9 +1609,9 @@ class MainActivity : Activity() {
     }
 
     private fun showSourceSettings() {
-        screen("Fonti di ricerca", "L'ordine viene memorizzato per le prossime ricerche.",
+        screen("Fonti di ricerca", "Tutti i siti vengono interrogati senza precedenze.",
             "sources") { showSourceSettings() }
-        label("Le fonti con priorità più alta vengono prima nei risultati compatibili. Seguono pertinenza e valutazioni degli utenti, quando disponibili.", 14f)
+        label("Ogni sito viene cercato in parallelo. L'ordine visualizzato non dà precedenza a nessuna fonte.", 14f)
         action("Aggiungi un sito") {
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18),dp(8),dp(18),dp(8)) }
             val name = EditText(this).apply { hint = "Nome del sito"; contentDescription = "Nome del sito" }
@@ -1767,7 +1785,7 @@ class MainActivity : Activity() {
             (visible.size - confirmedCount) + " collegamenti da controllare", 16f, true)
         label("Ricette singole, ordinate per fonte e per ingrediente principale. La dicitura 'Da controllare' appare solo se non è stato possibile leggere la pagina: gli ingredienti secondari restano da verificare.", 13f)
         actionRow("🔎 Modifica ricerca", { showSearch() },
-            "⚙ Fonti e priorità", { showSourceSettings() })
+            "⚙ Gestisci siti", { showSourceSettings() })
         if (visible.isEmpty()) {
             label("Nessuna ricetta verificata per gli ingredienti indicati. Alcuni siti potrebbero bloccare la lettura automatica: puoi richiedere altre pagine per un sito oppure aprirlo manualmente.", 14f)
         }
