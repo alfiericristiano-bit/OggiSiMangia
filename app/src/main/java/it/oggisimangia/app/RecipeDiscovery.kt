@@ -252,8 +252,9 @@ object RecipeDiscovery {
             val futures = discoveryPool.invokeAll(tasks.map { task -> Callable {
                 try {
                     val full = candidates(download(task.url), task.site, task.domain)
-                    if (full.isNotEmpty()) full
-                    else candidates(download(task.fallbackUrl), task.site, task.domain)
+                    if (full.size >= 10) full
+                    else (full + candidates(download(task.fallbackUrl), task.site, task.domain))
+                        .distinctBy { it.url.substringBefore('?').trimEnd('/') }.take(30)
                 } catch (_: Exception) { emptyList() }
             } }, 34, TimeUnit.SECONDS)
             tasks.mapIndexedNotNull { index, task ->
