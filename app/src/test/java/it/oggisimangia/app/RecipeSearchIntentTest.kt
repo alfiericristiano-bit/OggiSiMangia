@@ -17,6 +17,8 @@ class RecipeSearchIntentTest {
     @Test fun commaSeparatedIngredientOnlyInputKeepsFirstIngredientAsMain() {
         assertEquals(listOf("riso", "salsiccia", "pomodoro"),
             RecipeSearchIntent.explicitIngredients("riso, salsiccia, pomodoro"))
+        assertEquals(listOf("riso", "salsiccia", "pomodoro"),
+            RecipeSearchIntent.explicitIngredients("riso e salsiccia e pomodoro"))
         assertEquals(listOf("pasta", "pomodoro", "melanzane"),
             RecipeSearchIntent.explicitIngredients("Cerca ricette con pasta, pomodoro e melanzane"))
     }

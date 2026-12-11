@@ -1606,7 +1606,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSourceSettings() {
-        screen("Fonti di ricerca", "Gestisci i siti consultati in parallelo.",
+        screen("Fonti di ricerca", "Gestisci i siti consultati in parallelo, senza priorità.",
             "sources") { showSourceSettings() }
         label("Tutti i siti attivi vengono consultati in parallelo. L'ordine dell'elenco non assegna priorità: i risultati sono raggruppati per sito e l'obiettivo è almeno 10 ricette per fonte.", 14f)
         action("Aggiungi un sito") {
@@ -1634,7 +1634,7 @@ class MainActivity : Activity() {
             } }
             dialog.show()
         }
-        val entries = RecipeSources.sites.entries.toList()
+        val entries = RecipeSources.sites.entries.sortedBy { it.key.lowercase() }
         if (entries.isEmpty()) {
             label("Nessuna fonte attiva. Aggiungi un sito o ripristina quelli iniziali per cercare nuove ricette.", 14f)
         }
@@ -1776,7 +1776,7 @@ class MainActivity : Activity() {
         if (RecipeSources.sites.isEmpty()) {
             action("＋ Aggiungi un sito di ricette") { showSourceSettings() }
         }
-        RecipeSources.sites.entries.forEach { (name, domain) ->
+        RecipeSources.sites.entries.sortedBy { it.key.lowercase() }.forEach { (name, domain) ->
             val siteRecipes = RecipeSourcePages.forSource(visible, domain)
             label("Fonte · " + name, 18f, true)
             label(domain + " · " + siteRecipes.size + "/10 proposte · " +

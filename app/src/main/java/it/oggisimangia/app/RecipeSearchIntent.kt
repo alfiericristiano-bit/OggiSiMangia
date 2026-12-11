@@ -28,9 +28,13 @@ object RecipeSearchIntent {
 
     fun explicitIngredients(input: String): List<String>? {
         val phrase = normalize(input).take(500)
-        if (!phrase.any { it == ',' || it == ';' || it == '\n' }) return null
-        return phrase.split(',', ';', '\n')
-            .flatMap { part -> part.split(Regex("\\s+e\\s+")) }
+        val separated = phrase.any { it == ',' || it == ';' || it == '\n' }
+        val plainConjunctionList = Regex("\\s+e\\s+").containsMatchIn(phrase) &&
+            !Regex("\\b(?:vorrei|voglio|cerca|cercami|trova|consigliami|ricetta|ricette|con|per)\\b")
+                .containsMatchIn(phrase)
+        if (!separated && !plainConjunctionList) return null
+        val chunks = if (separated) phrase.split(',', ';', '\n') else listOf(phrase)
+        return chunks.flatMap { part -> part.split(Regex("\\s+e\\s+")) }
             .map { removeBoilerplate(it).replace(Regex("^(?:con|usando|utilizzando|a base di)\\s+"), "").trim(' ', '.', '?', '!', ':') }
             .filter { it.isNotBlank() && it.length <= 65 }
             .distinct().take(10).takeIf { it.isNotEmpty() }
