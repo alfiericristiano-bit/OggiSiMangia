@@ -26,9 +26,48 @@ object RecipeSearchIntent {
         return value.takeUnless { it in setOf("ricetta", "ricette", "piatto", "piatti", "idea", "idee", "un", "una", "per favore") }.orEmpty()
     }
 
+    private val knownIngredients = listOf(
+        "olio extravergine", "pomodori secchi", "pomodorini", "passata", "polpa",
+        "salsiccia", "prosciutto", "pancetta", "guanciale", "speck", "mortadella",
+        "mozzarella", "parmigiano", "pecorino", "gorgonzola", "ricotta", "mascarpone",
+        "melanzane", "zucchine", "peperoni", "carciofi", "asparagi", "broccoli",
+        "cavolfiore", "finocchi", "spinaci", "bietole", "fagiolini", "funghi",
+        "pomodoro", "patate", "cipolla", "carota", "sedano", "aglio", "porro",
+        "zucca", "radicchio", "rucola", "lattuga", "insalata", "piselli", "ceci",
+        "fagioli", "lenticchie", "farro", "orzo", "riso", "pasta", "gnocchi",
+        "polenta", "couscous", "quinoa", "pollo", "tacchino", "manzo", "vitello",
+        "maiale", "agnello", "coniglio", "salmone", "tonno", "merluzzo", "orata",
+        "branzino", "gamberi", "cozze", "vongole", "calamari", "uova", "latte",
+        "panna", "burro", "farina", "pane", "pangrattato", "lievito", "limone",
+        "arancia", "mela", "pera", "banana", "fragole", "noci", "mandorle",
+        "nocciole", "pinoli", "olive", "capperi", "basilico", "prezzemolo",
+        "rosmarino", "salvia", "origano", "peperoncino"
+    ).sortedByDescending { it.length }
+
+    /** Recognize ingredient-only input without requiring commas or a full sentence. */
+    private fun splitKnownIngredients(value: String): List<String> {
+        val result = mutableListOf<String>()
+        var remaining = value.trim()
+        while (remaining.isNotBlank()) {
+            remaining = remaining.trimStart()
+            val match = knownIngredients.firstOrNull { term ->
+                remaining.startsWith(term) &&
+                    (remaining.length == term.length || remaining[term.length].isWhitespace())
+            } ?: return emptyList()
+            result.add(match)
+            remaining = remaining.drop(match.length).trimStart()
+        }
+        return result.distinct()
+    }
+
     fun ingredients(input: String): List<String> {
         val phrase = normalize(input).take(500)
         if (phrase.isBlank()) return emptyList()
+        if (!Regex("[,;]").containsMatchIn(phrase) &&
+            !Regex("\\b(?:con|e|a base di|usando|utilizzando)\\b").containsMatchIn(phrase)) {
+            val plain = splitKnownIngredients(removeBoilerplate(phrase))
+            if (plain.size >= 2) return plain.take(10)
+        }
         if (phrase in setOf("per favore", "cerca", "cercami", "cerco", "ricette", "ricetta")) return emptyList()
         if (Regex("\\b(?:con|a base di|usando)\\s*$").containsMatchIn(phrase)) return emptyList()
         val split = Regex("\\b(?:con|a base di|usando|utilizzando|che contengono)\\s+")
