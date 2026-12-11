@@ -1286,7 +1286,7 @@ class MainActivity : Activity() {
             }
         }
         content.addView(enabled)
-        label("La ricerca multisito mantiene filtri, priorità e ordinamento intelligente. " +
+        label("La ricerca multisito interroga più motori in parallelo e raggruppa i risultati per fonte. " +
             "Nella schermata Cerca ricetta puoi descrivere per iscritto cosa cucinare: " +
             "Gemini Nano, se compatibile, aiuta a individuare gli ingredienti; " +
             "altrimenti si usa l'analisi locale del testo. " +
@@ -1746,7 +1746,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** First show the configured sites separately in their saved priority order. */
+    /** Show every configured site separately, without editorial precedence. */
     private fun showRecipeResults(items: List<WebRecipe>, offset: Int = 0) {
         lastSearchResults = items
         lastSearchOffset = 0
