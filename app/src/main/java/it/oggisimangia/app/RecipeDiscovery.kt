@@ -6,6 +6,7 @@ import org.json.JSONTokener
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.net.URLEncoder
+import java.net.URLDecoder
 import java.time.Duration
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -13,6 +14,11 @@ import java.util.concurrent.TimeUnit
 
 /** Bounded, parallel discovery across every selected site, followed by Recipe validation. */
 object RecipeDiscovery {
+    private val searchHosts = setOf("www.bing.com", "www.google.com",
+        "html.duckduckgo.com", "search.brave.com", "duckduckgo.com")
+    private fun isSearchHost(url: String): Boolean =
+        try { java.net.URI(url).host?.lowercase() in searchHosts } catch (_: Exception) { false }
+
     private fun download(url: String): String {
         var address = url
         repeat(4) {
@@ -23,7 +29,7 @@ object RecipeDiscovery {
             if (response.statusCode() in 200..299) return response.body()
             require(response.statusCode() in 300..399)
             address = java.net.URL(java.net.URL(address), response.header("Location") ?: error("Redirect")).toString()
-            require(RecipeSources.trusted(address) || RecipeSources.domain(address) == "www.bing.com")
+            require(RecipeSources.trusted(address) || isSearchHost(address))
         }
         error("Troppi reindirizzamenti")
     }
@@ -35,13 +41,29 @@ object RecipeDiscovery {
     internal fun searchLinks(body: String, domain: String): List<String> {
         val rss = rssLinks(body, domain)
         if (rss.isNotEmpty()) return rss
-        return Jsoup.parse(body).select("li.b_algo h2 a[href], #b_results h2 a[href]")
-            .map { it.attr("href").trim() }
-            .filter { RecipeSources.belongs(it, domain) }.distinct().take(12)
+        return Jsoup.parse(body).select("a[href]")
+            .mapNotNull { anchor -> unwrapSearchUrl(anchor.attr("href")) }
+            .filter { RecipeSources.belongs(it, domain) }.distinct().take(30)
     }
 
 
     internal data class Candidate(val url: String, val title: String, val site: String)
+
+    private fun unwrapSearchUrl(raw: String): String? = try {
+        val uri = java.net.URI(raw)
+        val host = uri.host?.lowercase().orEmpty()
+        val query = uri.rawQuery.orEmpty()
+        val target = when {
+            host.contains("duckduckgo.com") && uri.path.orEmpty().contains("/l/") ->
+                query.split("&").firstOrNull { it.startsWith("uddg=") }?.substringAfter("=")
+                    ?.let { URLDecoder.decode(it, "UTF-8") }
+            host == "www.google.com" && uri.path == "/url" ->
+                query.split("&").firstOrNull { it.startsWith("q=") }?.substringAfter("=")
+                    ?.let { URLDecoder.decode(it, "UTF-8") }
+            else -> raw
+        } ?: return null
+        target.takeIf { it.startsWith("https://") }
+    } catch (_: Exception) { raw.takeIf { it.startsWith("https://") } }
 
     private fun acceptableLink(link: String, domain: String): Boolean {
         if (!RecipeSources.belongs(link, domain)) return false
@@ -69,7 +91,7 @@ object RecipeDiscovery {
     internal fun candidates(body: String, site: String, domain: String): List<Candidate> {
         val found = linkedMapOf<String, Candidate>()
         fun add(url: String, title: String) {
-            val normalized = url.trim().substringBefore('#')
+            val normalized = (unwrapSearchUrl(url.trim()) ?: return).substringBefore('#')
             if (!acceptableLink(normalized, domain)) return
             val name = cleanCandidateTitle(title, normalized)
             if (!RecipeValidation.isLikelyRecipeLink(name, normalized)) return
@@ -83,11 +105,12 @@ object RecipeDiscovery {
         }
         if (found.isEmpty()) {
             val html = Jsoup.parse(body)
-            html.select("li.b_algo h2 a[href], #b_results h2 a[href], article h2 a[href], .result a[href]").forEach {
-                add(it.attr("href"), it.text())
+            html.select("a[href]").forEach {
+                val href = unwrapSearchUrl(it.attr("href")) ?: return@forEach
+                add(href, it.text())
             }
         }
-        return found.values.take(16)
+        return found.values.take(30)
     }
 
     /** Interleave sources before HTTP verification so one site cannot consume all time slots. */
@@ -198,52 +221,65 @@ object RecipeDiscovery {
         } finally { pool.shutdownNow() }
     }
 
+    /** Search every configured source through four independent public search engines.
+     * No API key is required; HTML endpoints can still rate-limit or change.
+     */
     fun search(ingredients: String, category: String, difficulty: String, duration: String): List<WebRecipe> {
-        val queries = RecipeSearchQueries.variants(ingredients)
+        val terms = RecipeSearchQueries.terms(ingredients)
         val sites = RecipeSources.sites.toList()
-        if (queries.isEmpty() || sites.isEmpty()) return emptyList()
-        val executor = Executors.newFixedThreadPool(12)
-        try {
-            // Candidate discovery and page verification have separate budgets.
-            val discoveryJobs = sites.map { (site, domain) -> Callable {
-                val found = linkedMapOf<String, Candidate>()
-                // Start with a normal query; commas and RSS syntax can suppress other sites.
-                for (query in queries.reversed()) {
-                    try {
-                        val url = RecipeSearchQueries.bing(domain, query)
-                        var retrieved = candidates(download(url), site, domain)
-                        if (retrieved.isEmpty()) {
-                            retrieved = try { candidates(download(url.replace("&format=rss", "")), site, domain) }
-                                catch (_: Exception) { emptyList() }
-                        }
-                        retrieved.forEach { found.putIfAbsent(it.url.substringBefore('?'), it) }
-                    } catch (_: Exception) { /* Continue with another query; don't discard other sites. */ }
-                    if (found.size >= 8) break
-                }
-                found.values.take(8)
-            } }
-            val groups = executor.invokeAll(discoveryJobs, 28, TimeUnit.SECONDS).map {
-                try { if (it.isCancelled) emptyList() else it.get() }
+        if (terms.isEmpty() || sites.isEmpty()) return emptyList()
+
+        fun engineUrls(query: String): List<String> {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            return listOf(
+                "https://www.bing.com/search?q=$encoded&format=rss",
+                "https://www.google.com/search?q=$encoded&num=30",
+                "https://html.duckduckgo.com/html/?q=$encoded",
+                "https://search.brave.com/search?q=$encoded&source=web"
+            )
+        }
+
+        data class SearchTask(val site: String, val domain: String, val url: String)
+        val tasks = sites.flatMap { (site, domain) ->
+            val query = "site:$domain \${terms.joinToString(" ")} ricetta"
+            engineUrls(query).map { SearchTask(site, domain, it) }
+        }
+        val discoveryPool = Executors.newFixedThreadPool(20)
+        val groups = try {
+            val futures = discoveryPool.invokeAll(tasks.map { task -> Callable {
+                try { candidates(download(task.url), task.site, task.domain) }
                 catch (_: Exception) { emptyList() }
-            }
-            // Round-robin ensures the first verification wave covers every source.
-            val candidates = roundRobin(groups)
-                .distinctBy { it.url.substringBefore('?').substringBefore('#').trimEnd('/') }
-            val checks = candidates.map { candidate -> Callable {
+            } }, 30, TimeUnit.SECONDS)
+            tasks.mapIndexedNotNull { index, task ->
+                val found = try {
+                    if (futures[index].isCancelled) emptyList() else futures[index].get()
+                } catch (_: Exception) { emptyList() }
+                task.site to found
+            }.groupBy({ it.first }, { it.second })
+                .mapValues { (_, lists) -> lists.flatten()
+                    .distinctBy { it.url.substringBefore('?').trimEnd('/') }.take(30) }
+        } finally { discoveryPool.shutdownNow() }
+
+        // Every configured site receives its own verification quota.
+        val verification = sites.flatMap { (site, _) -> groups[site].orEmpty().take(15) }
+        val verifyPool = Executors.newFixedThreadPool(24)
+        val checked = try {
+            val futures = verifyPool.invokeAll(verification.map { candidate -> Callable {
                 try {
                     preview(download(candidate.url), candidate.url, candidate.site, ingredients, allowPartial = true)
-                } catch (_: Exception) {
-                    pendingPreview(candidate, ingredients)
-                }
-            } }
-            val futures = executor.invokeAll(checks, 43, TimeUnit.SECONDS)
-            val all = futures.mapIndexedNotNull { index, future ->
+                } catch (_: Exception) { pendingPreview(candidate, ingredients) }
+            } }, 43, TimeUnit.SECONDS)
+            verification.mapIndexedNotNull { index, candidate ->
                 try {
-                    if (future.isCancelled) pendingPreview(candidates[index], ingredients)
-                    else future.get()
-                } catch (_: Exception) { pendingPreview(candidates[index], ingredients) }
+                    if (futures[index].isCancelled) pendingPreview(candidate, ingredients)
+                    else futures[index].get()
+                } catch (_: Exception) { pendingPreview(candidate, ingredients) }
             }
-            return RecipeRanking.orderFlexible(all, ingredients)
-        } finally { executor.shutdownNow() }
+        } finally { verifyPool.shutdownNow() }
+
+        // Equal source treatment: no GialloZafferano-first ordering.
+        return RecipeRanking.orderFlexible(checked.distinctBy {
+            it.url.substringBefore('?').substringBefore('#').trimEnd('/')
+        }, ingredients)
     }
 }
