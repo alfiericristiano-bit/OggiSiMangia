@@ -1651,7 +1651,7 @@ class MainActivity : Activity() {
                 background = outlined(Color.WHITE, 15f)
             }
             row.addView(TextView(this).apply {
-                text = entry.key + "\\n" + entry.value
+                text = entry.key + "\n" + entry.value
                 textSize = 14f
                 setTextColor(familyDeep)
             }, LinearLayout.LayoutParams(0, dp(48), 1f))
