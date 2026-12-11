@@ -239,10 +239,13 @@ object RecipeDiscovery {
             )
         }
 
-        data class SearchTask(val site: String, val domain: String, val url: String)
+        data class SearchTask(val site: String, val domain: String, val url: String, val fallbackUrl: String)
         val tasks = sites.flatMap { (site, domain) ->
-            val query = "site:$domain \${terms.joinToString(" ")} ricetta"
-            engineUrls(query).map { SearchTask(site, domain, it) }
+            val query = "site:$domain " + terms.joinToString(" ") + " ricetta"
+            val fallback = "site:$domain " + terms.first() + " ricetta"
+            engineUrls(query).zip(engineUrls(fallback)).map { (full, broad) ->
+                SearchTask(site, domain, full, broad)
+            }
         }
         val discoveryPool = Executors.newFixedThreadPool(20)
         val groups = try {
