@@ -42,7 +42,7 @@ object RecipeDiscovery {
         val rss = rssLinks(body, domain)
         if (rss.isNotEmpty()) return rss
         return Jsoup.parse(body).select("a[href]")
-            .mapNotNull { anchor -> unwrapSearchUrl(anchor.attr("href")) }
+            .mapNotNull { anchor -> unwrapSearchUrl(anchor.absUrl("href")) }
             .filter { RecipeSources.belongs(it, domain) }.distinct().take(30)
     }
 
@@ -106,7 +106,7 @@ object RecipeDiscovery {
         if (found.isEmpty()) {
             val html = Jsoup.parse(body)
             html.select("a[href]").forEach {
-                val href = unwrapSearchUrl(it.attr("href")) ?: return@forEach
+                val href = unwrapSearchUrl(it.absUrl("href")) ?: return@forEach
                 add(href, it.text())
             }
         }
@@ -247,9 +247,12 @@ object RecipeDiscovery {
         val discoveryPool = Executors.newFixedThreadPool(20)
         val groups = try {
             val futures = discoveryPool.invokeAll(tasks.map { task -> Callable {
-                try { candidates(download(task.url), task.site, task.domain) }
-                catch (_: Exception) { emptyList() }
-            } }, 30, TimeUnit.SECONDS)
+                try {
+                    val full = candidates(download(task.url), task.site, task.domain)
+                    if (full.isNotEmpty()) full
+                    else candidates(download(task.fallbackUrl), task.site, task.domain)
+                } catch (_: Exception) { emptyList() }
+            } }, 34, TimeUnit.SECONDS)
             tasks.mapIndexedNotNull { index, task ->
                 val found = try {
                     if (futures[index].isCancelled) emptyList() else futures[index].get()
