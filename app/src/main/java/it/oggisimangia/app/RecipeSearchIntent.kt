@@ -63,9 +63,9 @@ object RecipeSearchIntent {
     fun ingredients(input: String): List<String> {
         val phrase = normalize(input).take(500)
         if (phrase.isBlank()) return emptyList()
-        if (!Regex("[,;]").containsMatchIn(phrase) &&
-            !Regex("\\b(?:con|e|a base di|usando|utilizzando)\\b").containsMatchIn(phrase)) {
-            val plain = splitKnownIngredients(removeBoilerplate(phrase))
+        if (!Regex("\\b(?:con|a base di|usando|utilizzando)\\b").containsMatchIn(phrase)) {
+            val normalizedList = phrase.replace(Regex("[,;]|\\s+e\\s+"), " ")
+            val plain = splitKnownIngredients(removeBoilerplate(normalizedList))
             if (plain.size >= 2) return plain.take(10)
         }
         if (phrase in setOf("per favore", "cerca", "cercami", "cerco", "ricette", "ricetta")) return emptyList()
