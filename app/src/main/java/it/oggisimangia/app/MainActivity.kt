@@ -349,6 +349,13 @@ class MainActivity : Activity() {
             text = subtitle; textSize = 11f
             setTextColor(Color.rgb(88, 103, 94)); maxLines = 2
         })
+        headerText.addView(TextView(this).apply {
+            text = "Android ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}"
+            textSize = 9f
+            setTextColor(Color.rgb(105, 129, 120))
+            maxLines = 1
+            contentDescription = "Versione app Android ${BuildConfig.VERSION_NAME}, build ${BuildConfig.VERSION_CODE}"
+        })
         hero.addView(headerText, LinearLayout.LayoutParams(0, -2, 1f))
         // Contextual help is a non-destructive overlay, preserving unfinished edits.
         hero.addView(Button(this).apply {
