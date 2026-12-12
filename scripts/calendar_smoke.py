@@ -246,13 +246,10 @@ def open_calendar_search():
 home=restart_home('preferences-home')
 assert not any(n.attrib.get('text')=='Come funziona il calendario' for n in home), 'Help opt-out was not saved'
 open_calendar_search()
-tap(find_scrolling('Priorità dei siti e nuove fonti','source-action'))
+tap(find_scrolling('Gestisci i siti di ricerca','source-action'))
 settings=snapshot('source-settings')
-spinner=next(n for n in settings if n.attrib.get('content-desc','').startswith('1ª priorità:'))
-tap(spinner)
-choices=snapshot('source-choices')
-tap(text_node(choices,'Misya'))
-settings=snapshot('source-swapped')
+assert any(n.attrib.get('text') == 'Fonti di ricerca' for n in settings), 'Source management screen missing'
+assert not any('priorità' in n.attrib.get('text','').casefold() for n in settings), 'Obsolete source priority controls are still shown'
 tap(text_node(settings,'Aggiungi un sito'))
 form=snapshot('source-form')
 name=next(n for n in form if n.attrib.get('content-desc')=='Nome del sito')
@@ -285,17 +282,18 @@ last=snapshot('ingredients-limit')
 limit=next((n for n in last if n.attrib.get('text')=='Massimo 10'),None)
 if limit is None: limit=find_scrolling('Massimo 10','ingredient-limit-scroll')
 assert limit.attrib.get('enabled')=='false'
-tap(find_scrolling('Priorità dei siti e nuove fonti','source-persist-action'))
+tap(find_scrolling('Gestisci i siti di ricerca','source-persist-action'))
 settings=snapshot('sources-restored')
-first=next(n for n in settings if n.attrib.get('content-desc','').startswith('1ª priorità:'))
-# Inspect the selected spinner descendant and the persisted authoritative preference file.
+assert any(n.attrib.get('text') == 'Fonti di ricerca' for n in settings)
+assert any('FonteTest' in n.attrib.get('text','') for n in settings), 'Custom source missing after restart'
+assert not any('GialloZafferano' in n.attrib.get('text','') for n in settings), 'Deleted source restored after restart'
+# Inspect the persisted source list directly; source order is display-only, never search priority.
 prefs=adb('exec-out','run-as',package,'cat','shared_prefs/recipe_sources.xml')
 root=ET.fromstring(prefs)
 import json
 ordered=json.loads(next(e.text for e in root if e.attrib.get('name')=='ordered'))
-assert ordered[0]['name']=='Misya',ordered
 assert all(r['domain']!='giallozafferano.it' for r in ordered), 'Deleted source restored on restart'
 assert any(r['domain']=='example.org' and r['name']=='FonteTest' for r in ordered)
-assert first is not None
-print('PASS: source priority, added and deleted domains survive process restart; ingredient fields reach ten.')
+assert not any('priorità' in n.attrib.get('text','').casefold() for n in settings), 'Obsolete priority UI detected'
+print('PASS: added and deleted source domains survive process restart; ingredient fields reach ten.')
 print('PASS: calendar guidance popup can be dismissed with Ho capito; do-not-show choice survives restart.')
