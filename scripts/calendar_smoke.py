@@ -285,9 +285,19 @@ assert limit.attrib.get('enabled')=='false'
 tap(find_scrolling('Gestisci i siti di ricerca','source-persist-action'))
 settings=snapshot('sources-restored')
 assert any(n.attrib.get('text') == 'Fonti di ricerca' for n in settings)
-assert any('FonteTest' in n.attrib.get('text','') for n in settings), 'Custom source missing after restart'
-assert not any('GialloZafferano' in n.attrib.get('text','') for n in settings), 'Deleted source restored after restart'
-# Inspect the persisted source list directly; source order is display-only, never search priority.
+# The source list is a long scrollable screen: the custom entry is appended
+# after the built-in sources and is therefore not necessarily in the first
+# accessibility snapshot. Scroll until its row is actually rendered.
+custom_visible = False
+for attempt in range(16):
+    if any('FonteTest' in n.attrib.get('text','') for n in settings):
+        custom_visible = True
+        break
+    adb('shell', 'input', 'swipe', '160', '530', '160', '220', '300')
+    settings = snapshot('sources-restored-scroll-' + str(attempt))
+assert custom_visible, 'Custom source missing from scrollable list after restart'
+# Verify additions/deletions against the persisted preference store, not only
+# currently visible UI rows; source order is display-only, never search priority.
 prefs=adb('exec-out','run-as',package,'cat','shared_prefs/recipe_sources.xml')
 root=ET.fromstring(prefs)
 import json
